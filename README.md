@@ -1,79 +1,220 @@
-# 🐛 BugTracker — Comprehensive Architecture, API & End-to-End Workflow Guide
+# 🐛 BugTracker — Full-Stack Issue Tracking Platform
 
-A full-stack, production-grade minimal issue tracking application built with **Node.js (Express)**, **SQLite (with Knex.js migrations & seeds)**, **JWT Authentication**, and a modern **React (Vite)** frontend.
+A full-stack, production-grade minimal issue tracking application built with **Node.js (Express)**, **SQLite (with Knex.js migrations & seeds)**, **JWT Authentication**, and a modern **React 18 (Vite)** frontend with Light/Dark theme switching.
 
 ---
 
 ## 📋 Table of Contents
 
-1. [High-Level Architecture & Tech Stack](#-high-level-architecture--tech-stack)
-2. [Database Schema & ER Model](#-database-schema--er-model)
-3. [Role-Based Access Control (RBAC) Matrix](#-role-based-access-control-rbac-matrix)
-4. [Detailed End-to-End Application Flows](#-detailed-end-to-end-application-flows)
-   - [Flow 1: User Authentication & Session Management](#flow-1-user-authentication--session-management)
-   - [Flow 2: Project Creation & Member Invites](#flow-2-project-creation--member-invites)
-   - [Flow 3: Issue Lifecycle, Search, Filter & Sort](#flow-3-issue-lifecycle-search-filter--sort)
-   - [Flow 4: Discussion & Comment Threads](#flow-4-discussion--comment-threads)
-5. [Complete API Specification](#-complete-api-specification)
-6. [Frontend UI/UX Architecture](#-frontend-uiux-architecture)
-7. [Installation & Setup Instructions](#-installation--setup-instructions)
-8. [Testing & QA Verification](#-testing--qa-verification)
+1. [Tech Choices & Trade-offs](#-tech-choices--trade-offs)
+2. [Setup Instructions (Env Vars, DB, Migrations)](#-setup-instructions-env-vars-db-migrations)
+3. [How to Run (Backend, Frontend, Tests)](#-how-to-run-backend-frontend-tests)
+4. [Known Limitations & Future Improvements](#-known-limitations--future-improvements)
+5. [High-Level Architecture & ER Diagram](#-high-level-architecture--er-diagram)
+6. [Detailed End-to-End Application Flows](#-detailed-end-to-end-application-flows)
+7. [API Specification](#-api-specification)
 
 ---
 
-## 🏗 High-Level Architecture & Tech Stack
+## ⚙️ Tech Choices & Trade-offs
 
-### Tech Stack Summary
-- **Backend Framework**: Node.js & Express.js
-- **Database**: SQLite (via `sqlite3` driver) with **Knex.js** query builder and migrations engine
-- **Authentication**: JSON Web Tokens (JWT) passed via `Authorization: Bearer <token>` header with `bcryptjs` password hashing
-- **Input Validation**: `Zod` schema validation middleware
-- **Frontend Stack**: React 18, Vite, React Router DOM v6, Axios, Lucide React Icons
-- **Design System**: Vanilla CSS design system featuring CSS custom properties, glassmorphism, HSL color tokens, dark mode aesthetic, and toast notifications
-- **Testing**: `Jest` and `Supertest` for backend API integration testing
+### 1. Node.js + Express (Backend)
+- **Why**: Express provides a minimalist, unopinionated, high-performance framework with low overhead. It offers seamless middleware composition (`auth`, `cors`, `json`) and excellent I/O concurrency handling.
+- **Trade-offs**: Unopinionated structure requires disciplined directory architecture (`routes/`, `middleware/`, `db/`). Single-threaded loop requires async error handling wrappers and centralized error middleware.
 
-### System Architecture Diagram
+### 2. SQLite + Knex.js Query Builder (Database & Migrations)
+- **Why**: SQLite requires **zero configuration and zero external background services** to run locally—the database resides in a single versioned file (`dev.sqlite3`). **Knex.js** provides programmatic database migrations, data seeds, schema versioning, and an abstraction layer over SQL queries.
+- **Trade-offs**: SQLite uses file-level locking for write operations, which can be a bottleneck under high write concurrency. **Knex abstraction mitigation**: Switching to PostgreSQL for production only requires updating environment variables and `knexfile.js` connection parameters without changing application query logic.
 
+### 3. JSON Web Tokens (JWT) + Bcrypt (Authentication)
+- **Why**: Stateless authentication passed via standard `Authorization: Bearer <token>` HTTP headers. Eliminates server-side session storage lookups and scales horizontally across multiple backend instances.
+- **Trade-offs**: JWT tokens cannot be invalidated server-side before expiration without keeping a token revocation blocklist. Passwords are securely hashed with `bcryptjs` using a salt factor of 10.
+
+### 4. React 18 + Vite (Frontend)
+- **Why**: Vite offers instant HMR (Hot Module Replacement), lightning-fast ES module bundling, and optimal production chunking. React 18 provides declarative component state and efficient virtual DOM reconciliation.
+- **Trade-offs**: Single Page Application (SPA) architecture requires client-side routing (`react-router-dom`) and API request boundary management.
+
+### 5. Vanilla CSS Design Tokens (Styling System)
+- **Why**: Zero runtime framework dependencies. Uses CSS Custom Properties (`--bg-primary`, `--bg-surface`, `--text-main`) for seamless Light (default) and Dark theme switching with smooth transitions and glassmorphism cards.
+- **Trade-offs**: Requires writing custom scoped styles rather than utility classes.
+
+---
+
+## 🛠 Setup Instructions (Env Vars, DB, Migrations)
+
+### 1. Environment Variables (`.env`)
+
+Backend environment variables reside in `backend/.env`:
+
+```env
+# Backend Environment Configuration
+PORT=5050
+NODE_ENV=development
+JWT_SECRET=super-secret-key-change-in-production-12345
 ```
-+-----------------------------------------------------------------------+
-|                             React Frontend                            |
-|  (AuthPage | ProjectsListPage | ProjectDetailPage | IssueDetailPage)  |
-+-----------------------------------+-----------------------------------+
-                                    |
-                            HTTP / REST API (JSON)
-                      Authorization: Bearer <token>
-                                    |
-+-----------------------------------v-----------------------------------+
-|                        Node.js / Express Backend                      |
-|                                                                       |
-|   +-------------------+  +-------------------+  +-----------------+   |
-|   |  Auth Router      |  |  Project Router   |  |  Issue Router   |   |
-|   |  /api/auth        |  |  /api/projects    |  |  /api/issues    |   |
-|   +---------+---------+  +---------+---------+  +--------+--------+   |
-|             |                      |                     |            |
-|   +---------v----------------------v---------------------v---------+  |
-|   |        Authentication & RBAC Middleware (auth.js)             |  |
-|   |  - authenticateToken: Verifies JWT signature & attaches user  |  |
-|   |  - requireProjectMember: Verifies project membership          |  |
-|   |  - requireProjectMaintainer: Enforces maintainer permissions  |  |
-|   +--------------------------------+------------------------------+  |
-|                                    |                                  |
-|   +--------------------------------v------------------------------+  |
-|   |                  Knex Query Builder & Models                  |  |
-|   +--------------------------------+------------------------------+  |
-+------------------------------------+----------------------------------+
-                                     |
-                          SQL Queries (Pragma FK: ON)
-                                     |
-+------------------------------------v----------------------------------+
-|                          SQLite Database                              |
-|           (users | projects | project_members | issues | comments)     |
-+-----------------------------------------------------------------------+
+
+> **Note**: If `backend/.env` is not present, default fallback values (`PORT=5050` and `JWT_SECRET=super-secret-key...`) are automatically applied.
+
+---
+
+### 2. Database Migrations & Seeds
+
+The database schema is initialized using Knex migrations:
+
+```bash
+# Navigate to backend directory
+cd backend
+
+# Run database migrations (creates users, projects, project_members, issues, comments)
+npm run migrate
+
+# Populate demo data (3 sample users, 2 projects, 7 issues, and comment threads)
+npm run seed
+```
+
+> **Pre-populated Demo User Credentials (Password: `password123`)**:
+> - **Maintainer Account**: `alex@example.com`
+> - **Developer Account 1**: `sarah@example.com`
+> - **Developer Account 2**: `david@example.com`
+
+---
+
+## 🚀 How to Run: Backend, Frontend, Tests
+
+### 1. Run Automated Unit & Integration Tests
+
+Execute all 16 test cases directly from the **project root directory**:
+
+```bash
+# Run tests from project root
+npm test
+```
+
+Or from inside the `backend` directory:
+
+```bash
+cd backend
+npm test
+```
+
+**Test Output Verification**:
+```bash
+PASS tests/issues.test.js
+PASS tests/auth.test.js
+PASS tests/unit.test.js
+
+Test Suites: 3 passed, 3 total
+Tests:       16 passed, 16 total
+Snapshots:   0 total
+Time:        1.804 s
 ```
 
 ---
 
-## 💾 Database Schema & ER Model
+### 2. Start the Backend API Server
+
+```bash
+# From project root
+npm run dev:backend
+
+# OR navigate to backend directory
+cd backend
+npm run dev
+```
+
+Server runs on: **`http://localhost:5050`**  
+Health Check endpoint: `http://localhost:5050/api/health`
+
+---
+
+### 3. Start the Frontend Development Server
+
+Open a second terminal window:
+
+```bash
+# From project root
+npm run dev:frontend
+
+# OR navigate to frontend directory
+cd frontend
+npm run dev
+```
+
+Frontend application runs on: **`http://localhost:3000`**
+
+---
+
+## 🚨 Known Limitations & What You'd Do With More Time
+
+### Known Limitations
+1. **Token Storage**: JWT tokens are stored in browser `localStorage`. In a high-security environment, XSS risk is mitigated by using HTTP-Only cookies with CSRF protection.
+2. **In-Memory/Local SQLite Storage**: In production environments with multiple ephemeral containers (e.g. Render/AWS ECS), SQLite database files are not shared between instances unless attached to a persistent volume.
+3. **Polling vs. Real-Time**: Comments and issue updates require user interaction or manual page refresh to update.
+
+---
+
+### What I’d Do With More Time 🚀
+
+1. **Production PostgreSQL Integration**:
+   - Add a production driver configuration in `knexfile.js` for PostgreSQL (`pg`) with connection pooling and SSL enabled for managed DBs (AWS RDS / Supabase / Render Postgres).
+
+2. **HTTP-Only Cookies & Refresh Tokens**:
+   - Upgrade auth architecture to issue short-lived Access Tokens (15 mins) and HTTP-Only SameSite Refresh Tokens (7 days) for enhanced security against token theft.
+
+3. **Real-Time WebSockets / SSE**:
+   - Integrate `Socket.io` or Server-Sent Events (SSE) so team members see real-time updates when an issue status changes or a new comment is posted.
+
+4. **Server-Side Cursor-Based Pagination**:
+   - Implement cursor pagination (`?limit=20&cursor=...`) on issue lists to maintain sub-10ms query speeds even with 100,000+ issues in a project.
+
+5. **File Attachments & Cloud Storage**:
+   - Add image/file attachment upload capabilities for issue descriptions and comments using AWS S3 / Cloudinary signed URLs.
+
+6. **Transactional Email Notifications**:
+   - Integrate SendGrid or Nodemailer to send email notifications when a user is invited to a project or assigned a critical issue.
+
+7. **Activity History Audit Log**:
+   - Create an `issue_activities` table recording a chronological timeline of all property changes (e.g., *"Sarah changed status from Open to In Progress"*).
+
+---
+
+## 🏗 High-Level Architecture & ER Diagram
+
+```
+ +-----------------------------------------------------------------------+
+ |                             React Frontend                            |
+ |  (AuthPage | ProjectsListPage | ProjectDetailPage | IssueDetailPage)  |
+ +-----------------------------------+-----------------------------------+
+                                     |
+                             HTTP / REST API (JSON)
+                       Authorization: Bearer <token>
+                                     |
+ +-----------------------------------v-----------------------------------+
+ |                        Node.js / Express Backend                      |
+ |                                                                       |
+ |   +-------------------+  +-------------------+  +-----------------+   |
+ |   |  Auth Router      |  |  Project Router   |  |  Issue Router   |   |
+ |   |  /api/auth        |  |  /api/projects    |  |  /api/issues    |   |
+ |   +---------+---------+  +---------+---------+  +--------+--------+   |
+ |             |                      |                     |            |
+ |   +---------v----------------------v---------------------v---------+  |
+ |   |        Authentication & RBAC Middleware (auth.js)             |  |
+ |   +--------------------------------+------------------------------+  |
+ |                                    |                                  |
+ |   +--------------------------------v------------------------------+  |
+ |   |                  Knex Query Builder & Models                  |  |
+ |   +--------------------------------+------------------------------+  |
+ +------------------------------------+----------------------------------+
+                                      |
+                           SQL Queries (Pragma FK: ON)
+                                      |
+ +------------------------------------v----------------------------------+
+ |                          SQLite Database                              |
+ |           (users | projects | project_members | issues | comments)     |
+ +-----------------------------------------------------------------------+
+```
+
+### Entity Relationship Model
 
 ```
  [ users ]                   [ projects ]
@@ -94,351 +235,48 @@ A full-stack, production-grade minimal issue tracking application built with **N
   priority, title, description)   body, created_at)
 ```
 
-### Table Definitions
-
-#### 1. `users`
-| Column | Type | Constraints | Description |
-|---|---|---|---|
-| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Unique user ID |
-| `name` | VARCHAR | NOT NULL | User's full name |
-| `email` | VARCHAR | UNIQUE, NOT NULL | Lowercased unique email address |
-| `password_hash` | VARCHAR | NOT NULL | Bcrypt hashed password |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Account creation timestamp |
-
-#### 2. `projects`
-| Column | Type | Constraints | Description |
-|---|---|---|---|
-| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Unique project ID |
-| `name` | VARCHAR | NOT NULL | Human-readable project name |
-| `key` | VARCHAR | UNIQUE, NOT NULL | Short uppercase identifier key (e.g. `API`, `WEB`) |
-| `description` | TEXT | NULLABLE | Detailed project summary |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Project creation timestamp |
-
-#### 3. `project_members`
-| Column | Type | Constraints | Description |
-|---|---|---|---|
-| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Unique membership ID |
-| `project_id` | INTEGER | FK -> `projects.id` ON DELETE CASCADE | Target project ID |
-| `user_id` | INTEGER | FK -> `users.id` ON DELETE CASCADE | Associated user ID |
-| `role` | VARCHAR | NOT NULL, DEFAULT `'member'` | Permission role: `'member'` or `'maintainer'` |
-| UNIQUE(`project_id`, `user_id`) | - | - | Prevents duplicate memberships |
-
-#### 4. `issues`
-| Column | Type | Constraints | Description |
-|---|---|---|---|
-| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Unique issue ID |
-| `project_id` | INTEGER | FK -> `projects.id` ON DELETE CASCADE | Parent project |
-| `title` | VARCHAR | NOT NULL | Issue title |
-| `description` | TEXT | NULLABLE | Detailed markdown/text description |
-| `status` | VARCHAR | NOT NULL, DEFAULT `'open'` | `'open'` \| `'in_progress'` \| `'resolved'` \| `'closed'` |
-| `priority` | VARCHAR | NOT NULL, DEFAULT `'medium'` | `'low'` \| `'medium'` \| `'high'` \| `'critical'` |
-| `reporter_id` | INTEGER | FK -> `users.id` ON DELETE CASCADE | User who reported the issue |
-| `assignee_id` | INTEGER | FK -> `users.id` ON DELETE SET NULL | Assigned team member (or null) |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Creation timestamp |
-| `updated_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Last modification timestamp |
-
-#### 5. `comments`
-| Column | Type | Constraints | Description |
-|---|---|---|---|
-| `id` | INTEGER | PRIMARY KEY, AUTOINCREMENT | Unique comment ID |
-| `issue_id` | INTEGER | FK -> `issues.id` ON DELETE CASCADE | Parent issue |
-| `author_id` | INTEGER | FK -> `users.id` ON DELETE CASCADE | Comment author |
-| `body` | TEXT | NOT NULL | Comment body text |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Creation timestamp |
-
----
-
-## 🛡 Role-Based Access Control (RBAC) Matrix
-
-| Action | Non-Member | Project Member | Project Maintainer |
-|---|:---:|:---:|:---:|
-| View Project & Issues | ❌ | ✅ | ✅ |
-| Create Issue in Project | ❌ | ✅ | ✅ |
-| Edit/Delete Issue (Reported by Self) | ❌ | ✅ | ✅ |
-| Edit/Delete Issue (Reported by Others) | ❌ | ❌ | ✅ |
-| Change Status / Priority on Any Issue | ❌ | ❌ (Own issues only) | ✅ (All project issues) |
-| Change Assignee on Any Issue | ❌ | ❌ (Own issues only) | ✅ (All project issues) |
-| Add / View Comments on Issue | ❌ | ✅ | ✅ |
-| Add / Invite New Team Members | ❌ | ❌ | ✅ |
-| Update Member Roles | ❌ | ❌ | ✅ |
-
 ---
 
 ## 🔄 Detailed End-to-End Application Flows
 
-### Flow 1: User Authentication & Session Management
+### Flow 1: Authentication & Session Management
+1. User submits login or signup form (or clicks a 1-click Demo button).
+2. Backend validates input schema (`Zod`), hashes/verifies password with `bcryptjs`, and returns a signed JWT token.
+3. Frontend persists token in `localStorage` and sets `Authorization: Bearer <token>` on all Axios API requests.
+4. `AuthContext` restores active session by querying `GET /api/me`.
 
-```
-[ User UI ] ──(Fill Email & Password)──> [ AuthPage.jsx ]
-                                                │
-                                    POST /api/auth/signup OR /login
-                                                │
-                                                v
-                                   [ backend/routes/auth.js ]
-                                                │
-                          ┌─────────────────────┴─────────────────────┐
-                          │ (Signup Flow)                             │ (Login Flow)
-                          v                                           v
-             Validate Zod Schema                         Validate Zod Schema
-             Check Email Uniqueness                      Fetch User by Email
-             Hash Password (Bcrypt)                      Compare Bcrypt Password
-                          │                                           │
-                          └─────────────────────┬─────────────────────┘
-                                                │
-                                       Generate JWT Token
-                                                │
-                                                v
-[ AuthContext.jsx ] ◄──(Save Token & User to localStorage)── Return Token & User Profile
-```
+### Flow 2: Project Creation & Member Management
+1. Authenticated user creates a project with a name, unique key (e.g. `API`), and description.
+2. Creator is automatically assigned `role: 'maintainer'` in `project_members`.
+3. Maintainers can invite existing registered users or enter any email address. If the user doesn't exist yet, a new platform user account is created automatically!
 
-1. **Sign Up**:
-   - The user inputs `name`, `email`, and `password` on `AuthPage.jsx`.
-   - Frontend sends `POST /api/auth/signup`.
-   - Backend normalizes email, checks for existing user conflicts, hashes the password using `bcrypt.hash(password, 10)`, creates a user record, and generates a signed JWT token containing `{ userId }` expiring in 7 days.
-2. **Log In**:
-   - The user inputs `email` and `password` or clicks one of the **Quick Demo Login** buttons.
-   - Frontend sends `POST /api/auth/login`.
-   - Backend finds the user by email, verifies the password hash using `bcrypt.compare`, and returns the access token and sanitized user profile.
-3. **Session Persistence & Restoration**:
-   - The frontend stores the token in `localStorage.getItem('token')`.
-   - On app startup or page refresh, `AuthContext.jsx` calls `GET /api/me` with header `Authorization: Bearer <token>`.
-   - The `authenticateToken` middleware decodes the token, fetches the user profile from database, and restores the active session.
-4. **Log Out**:
-   - Clicking **Logout** clears `localStorage` and resets `AuthContext` user state to `null`, redirecting the user to `/auth`.
+### Flow 3: Issue Lifecycle & Filtering/Search
+1. Members file issues selecting title, description, priority (`low`, `medium`, `high`, `critical`), and an optional assignee.
+2. Project page features real-time text search (across title and description), status filters (`open`, `in_progress`, `resolved`, `closed`), priority filters, assignee filters, and priority sorting.
+3. Reporters and maintainers can update status, priority, or assignee, or delete issues.
 
 ---
 
-### Flow 2: Project Creation & Member Invites
-
-```
-[ ProjectsListPage.jsx ] ──(Click "New Project")──> [ NewProjectModal.jsx ]
-                                                           │
-                                                POST /api/projects {name, key, description}
-                                                           │
-                                                           v
-                                              [ backend/routes/projects.js ]
-                                                           │
-                                              1. Validate name & unique key
-                                              2. Insert record into `projects`
-                                              3. Insert creator into `project_members`
-                                                 with role: 'maintainer'
-                                                           │
-                                                           v
-[ ProjectsListPage.jsx ] ◄──(Re-fetch projects)── Return New Project Payload
-```
-
-1. **Creating a Project**:
-   - Any authenticated user can create a project.
-   - The user inputs Project Name, a short unique uppercase Key (e.g. `API`, `WEB`), and an optional Description.
-   - The backend creates the project record and automatically inserts a record into `project_members` granting the creator `role: 'maintainer'`.
-2. **Listing Projects**:
-   - Executing `GET /api/projects` returns all projects the user belongs to.
-   - The backend dynamically calculates `open_issues_count` (issues with status `open` or `in_progress`) and `member_count` for each project.
-3. **Inviting / Adding Team Members**:
-   - Maintainers click **Manage Team** -> **Add Member** on `ProjectDetailPage.jsx`.
-   - The user enters a team member's email address and selects their role (`member` or `maintainer`).
-   - The backend checks if the email exists in `users`. If found, it creates or updates the `project_members` record for that project.
-
----
-
-### Flow 3: Issue Lifecycle, Search, Filter & Sort
-
-```
-                     [ ProjectDetailPage.jsx ]
-                                 │
-           ┌─────────────────────┼─────────────────────┐
-           │ (Create Issue)      │ (Filter/Search/Sort)│ (View Issue Detail)
-           v                     v                     v
- [ NewIssueModal.jsx ]   Update State Params    Navigate to /issues/:id
-           │              (q, status, priority,        │
-           │               assignee, sort)             │
-           v                     │                     v
-POST /api/projects/:id/issues    │             [ IssueDetailPage.jsx ]
-           │                     v                     │
-           │         GET /api/projects/:id/issues      ├──> PATCH /api/issues/:id
-           │                     │                     │    (Update Status, Priority,
-           │                     │                     │     Assignee)
-           v                     v                     │
-      Update DB &          Execute SQL Query     └──> DELETE /api/issues/:id
-  Re-render Table          with Dynamic WHERE           (Delete Issue)
-                           & ORDER BY Clauses
-```
-
-1. **Filing an Issue**:
-   - Members click **New Issue** on `ProjectDetailPage.jsx`.
-   - Inputs include Title, Description, Priority (`low`, `medium`, `high`, `critical`), and an optional Assignee selected from project members.
-   - `POST /api/projects/:id/issues` sets `reporter_id = req.user.id` and default status `open`.
-2. **Real-time Search, Filtering & Sorting**:
-   - **Search (`?q=`)**: Performs text search across title and description using SQL `LIKE %query%`.
-   - **Status Filter (`?status=`)**: Filters by `open`, `in_progress`, `resolved`, or `closed`.
-   - **Priority Filter (`?priority=`)**: Filters by `low`, `medium`, `high`, or `critical`.
-   - **Assignee Filter (`?assignee=`)**: Filters by unassigned issues (`WHERE assignee_id IS NULL`) or specific user ID.
-   - **Sort (`?sort=`)**: Supports `created_desc` (newest first), `created_asc` (oldest first), `priority_desc` (ranks `critical` > `high` > `medium` > `low`), or `status`.
-3. **Updating Status, Priority, & Assignee**:
-   - On `IssueDetailPage.jsx`, maintainers and reporters can update the issue status, priority, or assignee via interactive sidebar dropdowns.
-   - Frontend sends `PATCH /api/issues/:issueId`.
-   - The backend verifies that non-maintainers can only edit issues they reported, and validates that any assigned user is an active member of that project.
-
----
-
-### Flow 4: Discussion & Comment Threads
-
-```
-[ IssueDetailPage.jsx ] ──(Post Comment Body)──> POST /api/issues/:issueId/comments
-                                                         │
-                                                         v
-                                           [ backend/routes/comments.js ]
-                                                         │
-                                            1. Verify user project access
-                                            2. Insert comment record
-                                            3. Join with user author details
-                                                         │
-                                                         v
-[ IssueDetailPage.jsx ] ◄──(Append to thread)── Return Comment with Author Info
-```
-
-1. **Viewing Thread**:
-   - Opening an issue page sends `GET /api/issues/:issueId/comments`.
-   - Comments are returned in chronological order (`ASC`) joined with author `id`, `name`, and `email`.
-2. **Adding a Comment**:
-   - Any project member can write a comment in the composer text area.
-   - Submitting sends `POST /api/issues/:issueId/comments` with `{ body }`.
-   - Backend assigns `author_id = req.user.id` and instantly appends the comment to the live thread.
-
----
-
-## 📡 Complete API Specification
+## 📡 API Specification
 
 ### Authentication API
-- **`POST /api/auth/signup`**
-  - **Body**: `{ "name": "Alex", "email": "alex@example.com", "password": "password123" }`
-  - **Success Response (201)**: `{ "access_token": "JWT_TOKEN", "user": { "id": 1, "name": "Alex", "email": "alex@example.com" } }`
-- **`POST /api/auth/login`**
-  - **Body**: `{ "email": "alex@example.com", "password": "password123" }`
-  - **Success Response (200)**: `{ "access_token": "JWT_TOKEN", "user": { ... } }`
-- **`GET /api/me`** (Requires `Authorization: Bearer <token>`)
-  - **Success Response (200)**: `{ "user": { "id": 1, "name": "Alex", "email": "alex@example.com", "created_at": "..." } }`
+- `POST /api/auth/signup`: `{ name, email, password }` -> returns `{ access_token, user }`
+- `POST /api/auth/login`: `{ email, password }` -> returns `{ access_token, user }`
+- `GET /api/me`: returns authenticated `{ user }`
 
 ### Projects API
-- **`POST /api/projects`** (Auth required)
-  - **Body**: `{ "name": "Platform API", "key": "API", "description": "Core services" }`
-  - **Success Response (201)**: `{ "project": { "id": 1, "name": "Platform API", "key": "API", "role": "maintainer" } }`
-- **`GET /api/projects`** (Auth required)
-  - **Success Response (200)**: `{ "projects": [ { "id": 1, "name": "...", "open_issues_count": 3, "member_count": 2, "role": "maintainer" } ] }`
-- **`GET /api/projects/:id`** (Requires project membership)
-  - **Success Response (200)**: `{ "project": { "id": 1, "name": "...", "role": "maintainer" } }`
-- **`POST /api/projects/:id/members`** (Requires project maintainer role)
-  - **Body**: `{ "email": "sarah@example.com", "role": "member" }`
-  - **Success Response (201/200)**: `{ "message": "Member added to project", "member": { "user_id": 2, "email": "sarah@example.com", "role": "member" } }`
-- **`GET /api/projects/:id/members`** (Requires project membership)
-  - **Success Response (200)**: `{ "members": [ { "user_id": 1, "name": "Alex", "email": "alex@example.com", "role": "maintainer" } ] }`
-- **`GET /api/projects/:id/available-users`** (Requires project maintainer role)
-  - **Success Response (200)**: `{ "users": [ { "id": 1, "name": "Alex", "email": "...", "is_member": true } ] }`
+- `POST /api/projects`: `{ name, key, description }` -> returns `{ project }`
+- `GET /api/projects`: returns `{ projects: [...] }` (with `open_issues_count` and `member_count`)
+- `GET /api/projects/:id`: returns `{ project }` and user's role
+- `GET /api/projects/:id/members`: returns list of project members
+- `GET /api/projects/:id/available-users`: returns all platform users with project membership status
+- `POST /api/projects/:id/members`: `{ email, role }` -> adds existing user or auto-creates user account
 
-### Issues API
-- **`GET /api/projects/:id/issues`** (Requires project membership)
-  - **Query Params**: `q`, `status`, `priority`, `assignee`, `sort`
-  - **Success Response (200)**: `{ "issues": [ { "id": 101, "title": "JWT Auth Fix", "status": "open", "priority": "high", "reporter": {...}, "assignee": {...} } ] }`
-- **`POST /api/projects/:id/issues`** (Requires project membership)
-  - **Body**: `{ "title": "Database connection leak", "description": "Details...", "priority": "critical", "assignee_id": 2 }`
-  - **Success Response (201)**: `{ "issue": { "id": 102, "title": "Database connection leak", ... } }`
-- **`GET /api/issues/:issueId`** (Requires project membership)
-  - **Success Response (200)**: `{ "issue": { "id": 102, "title": "...", "project_name": "...", "user_role": "maintainer", ... } }`
-- **`PATCH /api/issues/:issueId`** (Requires reporter or maintainer role)
-  - **Body**: `{ "status": "in_progress", "assignee_id": 2, "priority": "high" }`
-  - **Success Response (200)**: `{ "issue": { ... } }`
-- **`DELETE /api/issues/:issueId`** (Requires reporter or maintainer role)
-  - **Success Response (200)**: `{ "message": "Issue deleted successfully" }`
-
-### Comments API
-- **`GET /api/issues/:issueId/comments`** (Requires project membership)
-  - **Success Response (200)**: `{ "comments": [ { "id": 1, "body": "Looking into this now", "created_at": "...", "author": {...} } ] }`
-- **`POST /api/issues/:issueId/comments`** (Requires project membership)
-  - **Body**: `{ "body": "Fixed in PR #42" }`
-  - **Success Response (201)**: `{ "comment": { "id": 2, "body": "Fixed in PR #42", "author": {...} } }`
-
----
-
-## 🎨 Frontend UI/UX Architecture
-
-- **`App.jsx`**: Manages routing via React Router DOM. Implements `<ProtectedRoute>` to guard access to authenticated pages and `<PublicRoute>` to redirect logged-in users away from auth pages.
-- **`AuthContext.jsx`**: Global context providing authentication state (`user`, `loading`), login/signup methods, and automatic token session recovery.
-- **`Toast.jsx`**: Non-intrusive notification toast manager rendering animated feedback alerts (success, error, info).
-- **`index.css`**: Design system built with custom CSS variables providing:
-  - Custom themed badges for statuses (`.badge-open`, `.badge-in_progress`, `.badge-resolved`, `.badge-closed`)
-  - Priority pills (`.badge-priority-low`, `.badge-priority-medium`, `.badge-priority-high`, `.badge-priority-critical`)
-  - Key badges with JetBrains Mono font (`.key-badge`)
-  - Dark mode glassmorphism card containers and modal backdrop blurs
-
----
-
-## 🚀 Installation & Setup Instructions
-
-### Prerequisites
-- **Node.js**: v18.x or higher
-- **npm**: v9.x or higher
-
-### 1. Setup Backend
-
-```bash
-# Navigate to backend directory
-cd backend
-
-# Install dependencies
-npm install
-
-# Run database migrations
-npm run migrate
-
-# Seed demo dataset (2 projects, 3 users, 7 issues, and comment threads)
-npm run seed
-
-# Start backend server (runs on port 5050)
-npm run dev
-```
-
-> **Pre-configured Demo Accounts (Password: `password123`)**:
-> - **Maintainer Account**: `alex@example.com`
-> - **Developer Account 1**: `sarah@example.com`
-> - **Developer Account 2**: `david@example.com`
-
-### 2. Setup Frontend
-
-Open a second terminal window:
-
-```bash
-# Navigate to frontend directory
-cd frontend
-
-# Install dependencies
-npm install
-
-# Start Vite React dev server (runs on http://localhost:3000)
-npm run dev
-```
-
-Open your browser to **`http://localhost:3000`**.
-
----
-
-## 🧪 Testing & QA Verification
-
-The repository includes a comprehensive Jest and Supertest suite verifying API behavior, security guards, and role permissions.
-
-### Executing Backend Tests
-
-```bash
-cd backend
-npm test
-```
-
-### Test Suite Output
-```bash
-PASS tests/issues.test.js
-PASS tests/auth.test.js
-
-Test Suites: 2 passed, 2 total
-Tests:       8 passed, 8 total
-Snapshots:   0 total
-Time:        1.208 s
-```
+### Issues & Comments API
+- `GET /api/projects/:id/issues?q=&status=&priority=&assignee=&sort=`: filters & searches issues
+- `POST /api/projects/:id/issues`: `{ title, description, priority, assignee_id }`
+- `GET /api/issues/:issueId`: returns issue detail with joined reporter and assignee
+- `PATCH /api/issues/:issueId`: `{ status?, priority?, assignee_id?, title?, description? }`
+- `DELETE /api/issues/:issueId`: deletes issue
+- `GET /api/issues/:issueId/comments`: returns issue discussion thread
+- `POST /api/issues/:issueId/comments`: `{ body }` -> posts comment to thread
