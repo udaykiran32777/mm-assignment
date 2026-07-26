@@ -332,6 +332,8 @@ POST /api/projects/:id/issues    │             [ IssueDetailPage.jsx ]
   - **Success Response (201/200)**: `{ "message": "Member added to project", "member": { "user_id": 2, "email": "sarah@example.com", "role": "member" } }`
 - **`GET /api/projects/:id/members`** (Requires project membership)
   - **Success Response (200)**: `{ "members": [ { "user_id": 1, "name": "Alex", "email": "alex@example.com", "role": "maintainer" } ] }`
+- **`GET /api/projects/:id/available-users`** (Requires project maintainer role)
+  - **Success Response (200)**: `{ "users": [ { "id": 1, "name": "Alex", "email": "...", "is_member": true } ] }`
 
 ### Issues API
 - **`GET /api/projects/:id/issues`** (Requires project membership)

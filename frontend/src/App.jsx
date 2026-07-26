@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './components/Toast';
 import { Navbar } from './components/Navbar';
 import { AuthPage } from './pages/AuthPage';
@@ -37,10 +38,11 @@ const PublicRoute = ({ children }) => {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <Router>
-          <div className="app-container">
+    <ThemeProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <Router>
+            <div className="app-container">
             <Navbar />
             <Routes>
               <Route
@@ -81,5 +83,6 @@ export default function App() {
         </Router>
       </ToastProvider>
     </AuthProvider>
+  </ThemeProvider>
   );
 }

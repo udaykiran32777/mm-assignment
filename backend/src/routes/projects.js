@@ -1,4 +1,5 @@
 const express = require('express');
+const bcrypt = require('bcryptjs');
 const { z } = require('zod');
 const db = require('../db/knex');
 const { authenticateToken, requireProjectMember, requireProjectMaintainer } = require('../middleware/auth');
@@ -146,15 +147,31 @@ router.post('/:id/members', requireProjectMember, requireProjectMaintainer, asyn
     }
 
     const { email, role } = parseResult.data;
-    const targetUser = await db('users').where({ email: email.toLowerCase().trim() }).first();
+    const normalizedEmail = email.toLowerCase().trim();
+    let targetUser = await db('users').where({ email: normalizedEmail }).first();
+    let isNewUserCreated = false;
 
     if (!targetUser) {
-      return res.status(404).json({
-        error: {
-          code: 'USER_NOT_FOUND',
-          message: `No user found with email '${email}'`
-        }
-      });
+      // If user does not exist in BugTracker, auto-create a user account for them!
+      const namePrefix = normalizedEmail.split('@')[0];
+      const formattedName = namePrefix
+        .replace(/[._-]/g, ' ')
+        .replace(/\b\w/g, c => c.toUpperCase()) || 'New User';
+
+      const password_hash = await bcrypt.hash('password123', 10);
+
+      const [userInsert] = await db('users').insert({
+        name: formattedName,
+        email: normalizedEmail,
+        password_hash
+      }).returning('*');
+
+      const userId = typeof userInsert === 'object' ? userInsert.id : userInsert;
+      targetUser = typeof userInsert === 'object'
+        ? userInsert
+        : await db('users').where({ id: userId }).first();
+
+      isNewUserCreated = true;
     }
 
     // Check if already a member
@@ -186,7 +203,10 @@ router.post('/:id/members', requireProjectMember, requireProjectMaintainer, asyn
     });
 
     res.status(201).json({
-      message: 'Member added to project',
+      message: isNewUserCreated
+        ? `New user account created for '${targetUser.name}' & added to project! (Default pass: password123)`
+        : 'Member added to project',
+      is_new_user: isNewUserCreated,
       member: {
         user_id: targetUser.id,
         name: targetUser.name,
@@ -213,6 +233,32 @@ router.get('/:id/members', requireProjectMember, async (req, res, next) => {
       );
 
     res.json({ members });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/projects/:id/available-users - List all registered platform users with project membership status
+router.get('/:id/available-users', requireProjectMember, async (req, res, next) => {
+  try {
+    const allUsers = await db('users')
+      .select('id as user_id', 'name', 'email', 'created_at')
+      .orderBy('name', 'asc');
+
+    const currentMembers = await db('project_members')
+      .where({ project_id: req.projectId });
+
+    const memberRoleMap = new Map(currentMembers.map(m => [m.user_id, m.role]));
+
+    const users = allUsers.map(u => ({
+      user_id: u.user_id,
+      name: u.name,
+      email: u.email,
+      is_member: memberRoleMap.has(u.user_id),
+      role: memberRoleMap.get(u.user_id) || null
+    }));
+
+    res.json({ users });
   } catch (err) {
     next(err);
   }

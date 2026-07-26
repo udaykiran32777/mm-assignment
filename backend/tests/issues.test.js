@@ -157,4 +157,31 @@ describe('Projects, Issues, and Comments API', () => {
     expect(listRes.body.comments.length).toBe(1);
     expect(listRes.body.comments[0].author.email).toBe('maintainer@example.com');
   });
+
+  test('GET /api/projects/:id/available-users - returns all platform users with membership status', async () => {
+    const res = await request(app)
+      .get(`/api/projects/${projectId}/available-users`)
+      .set('Authorization', `Bearer ${tokenMaintainer}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.users.length).toBe(2);
+    const devUser = res.body.users.find(u => u.email === 'dev@example.com');
+    expect(devUser.is_member).toBe(true);
+    expect(devUser.role).toBe('member');
+  });
+
+  test('POST /api/projects/:id/members - auto-creates user account if user does not exist in platform', async () => {
+    const res = await request(app)
+      .post(`/api/projects/${projectId}/members`)
+      .set('Authorization', `Bearer ${tokenMaintainer}`)
+      .send({
+        email: 'brandnew.user@example.com',
+        role: 'member'
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.is_new_user).toBe(true);
+    expect(res.body.member.email).toBe('brandnew.user@example.com');
+    expect(res.body.member.name).toBe('Brandnew User');
+  });
 });

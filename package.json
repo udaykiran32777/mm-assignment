@@ -1,0 +1,13 @@
+{
+  "name": "bug-tracker-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal Bug Tracker Application Root",
+  "scripts": {
+    "test": "npm --prefix backend test",
+    "seed": "npm --prefix backend run seed",
+    "migrate": "npm --prefix backend run migrate",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  }
+}

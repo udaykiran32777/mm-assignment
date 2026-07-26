@@ -1,10 +1,12 @@
 import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Bug, FolderKanban, LogOut, User as UserIcon } from 'lucide-react';
+import { Bug, FolderKanban, LogOut, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 export const Navbar = () => {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -79,8 +81,18 @@ export const Navbar = () => {
           </Link>
         </nav>
 
-        {/* User Info & Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        {/* Theme Switcher & User Actions */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem' }}>
+          {/* Theme Toggle Button */}
+          <button
+            onClick={toggleTheme}
+            className="btn btn-secondary btn-sm"
+            title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+            style={{ padding: '0.45rem 0.65rem' }}
+          >
+            {theme === 'light' ? <Moon size={16} color="var(--text-main)" /> : <Sun size={16} color="#fde047" />}
+          </button>
+
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
             <div className="avatar">
               {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
@@ -99,7 +111,7 @@ export const Navbar = () => {
             onClick={handleLogout}
             className="btn btn-secondary btn-sm"
             title="Log out"
-            style={{ marginLeft: '0.5rem' }}
+            style={{ marginLeft: '0.25rem' }}
           >
             <LogOut size={16} />
             Logout

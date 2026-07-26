@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bug, ArrowRight, ShieldCheck, Zap } from 'lucide-react';
+import { Bug, ArrowRight, ShieldCheck, Zap, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../components/Toast';
 
 export const AuthPage = () => {
@@ -12,6 +13,7 @@ export const AuthPage = () => {
   const [loading, setLoading] = useState(false);
 
   const { login, signup } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -57,8 +59,24 @@ export const AuthPage = () => {
       alignItems: 'center',
       justifyContent: 'center',
       padding: '2rem 1.5rem',
-      background: 'radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.15), transparent 70%), var(--bg-primary)'
+      position: 'relative',
+      background: 'radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.12), transparent 70%), var(--bg-primary)'
     }}>
+      {/* Top Right Theme Toggle */}
+      <button
+        onClick={toggleTheme}
+        className="btn btn-secondary btn-sm"
+        title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+        style={{
+          position: 'absolute',
+          top: '1.5rem',
+          right: '1.5rem',
+          padding: '0.45rem 0.65rem'
+        }}
+      >
+        {theme === 'light' ? <Moon size={16} color="var(--text-main)" /> : <Sun size={16} color="#fde047" />}
+      </button>
+
       <div style={{ width: '100%', maxWidth: '440px' }}>
         {/* Brand Header */}
         <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
