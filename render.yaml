@@ -1,0 +1,52 @@
+# BugTracker monorepo Blueprint for Render
+# Docs: https://render.com/docs/monorepo-support#setting-a-root-directory
+#
+# Deploy: Dashboard → New → Blueprint → select this repo
+# Backend URL shape: https://bugtracker-backend.onrender.com
+# Frontend URL shape: https://bugtracker-frontend.onrender.com
+
+services:
+  # ── Backend API (Express + SQLite) ─────────────────────────────────────────
+  - type: web
+    name: bugtracker-backend
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: backend
+    buildCommand: npm install
+    # Matches README setup: migrate on every deploy, seed demo data once
+    preDeployCommand: npm run migrate
+    initialDeployHook: npm run seed
+    startCommand: npm start
+    healthCheckPath: /api/health
+    buildFilter:
+      paths:
+        - backend/**
+    envVars:
+      # knexfile.js only defines development/test — override Render's default
+      # NODE_ENV=production until you add a production Knex config.
+      - key: NODE_ENV
+        value: development
+      - key: JWT_SECRET
+        generateValue: true
+
+  # ── Frontend (Vite React static site) ──────────────────────────────────────
+  - type: web
+    name: bugtracker-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    # Relative to rootDir (frontend/), Vite outputs to dist/
+    staticPublishPath: dist
+    buildFilter:
+      paths:
+        - frontend/**
+    routes:
+      # Keep frontend baseURL '/api' working (same as local Vite proxy)
+      - type: rewrite
+        source: /api/*
+        destination: https://bugtracker-backend.onrender.com/api/*
+      # SPA client-side routing (React Router)
+      - type: rewrite
+        source: /*
+        destination: /index.html
