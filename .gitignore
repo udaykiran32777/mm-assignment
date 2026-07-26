@@ -4,6 +4,7 @@ node_modules/
 # Production build outputs
 dist/
 build/
+.vite/
 
 # Database files
 *.sqlite3
